@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0f131a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Canlı Radar">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+    <link rel="apple-touch-icon" href="/static/icon.svg">
+    <title>Canlı Kopuş · TP1/TP2 · Telegram Radarı (7005)</title>
+    <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        :root {
+            --bg: #0f131a;
+            --surface: #161b26;
+            --surface-2: #1d2331;
+            --border: #2a3142;
+            --text: #e2e6f0;
+            --muted: #8b95ad;
+            --up: #26a69a;
+            --down: #ef5350;
+            --accent: #3b82f6;
+            --warn: #f59e0b;
+            --vwap: #fbbf24;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 13px;
+            overflow: hidden;
+        }
+        body { display: flex; flex-direction: column; }
+
+        #toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 12px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            z-index: 10;
+        }
+        .brand {
+            font-weight: 700;
+            font-size: 13.5px;
+            color: #fff;
+            margin-right: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .port-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: rgba(16, 185, 129, 0.18);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+        select, input[type="text"], input[type="number"], input[type="password"] {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 8px;
+            font-size: 12.5px;
+            outline: none;
+        }
+        select:focus, input:focus { border-color: var(--accent); }
+        .inp-sym { width: 80px; text-transform: uppercase; font-weight: 700; }
+        .inp-num { width: 82px; }
+        button {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        button:hover { background: #262e40; border-color: #3d4760; }
+        .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .btn-primary:hover { background: #2563eb; border-color: #2563eb; }
+        .btn-live-on { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #6ee7b7; }
+        .btn-sound-on { background: rgba(245, 158, 11, 0.2); border-color: #f59e0b; color: #fcd34d; }
+        .btn-tg-on { background: rgba(56, 189, 248, 0.18); border-color: #38bdf8; color: #7dd3fc; }
+        .btn-poz { background: rgba(16, 185, 129, 0.18); border-color: #10b981; color: #6ee7b7; }
+
+        .toolbar-right {
+            margin-left: auto;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .status-pill {
+            font-size: 11.5px;
+            color: var(--muted);
+            background: var(--surface-2);
+            padding: 5px 9px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            box-shadow: 0 0 8px #10b981;
+        }
+        .dot.paused { background: var(--warn); box-shadow: none; }
+
+        #workspace {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 305px 1fr;
+            min-height: 0;
+        }
+
+        #watchlist-pane {
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        .pane-header {
+            padding: 9px 12px;
+            font-size: 11.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--muted);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #watchlist-items {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .w-card {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 11px;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+        .w-card:hover { border-color: #43506c; }
+        .w-card.active {
+            border-color: var(--accent);
+            background: linear-gradient(180deg, rgba(59,130,246,0.12), var(--surface-2));
+        }
+        .w-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        .w-sym { font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 5px; }
+        .w-mkt { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: #2a3347; color: var(--muted); font-weight: 600; }
+        .w-mod-poz { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: rgba(16,185,129,0.2); color: #6ee7b7; font-weight: 700; }
+        .w-price-box { text-align: right; }
+        .w-price { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 4px; padding: 1px 4px; transition: background 0.35s; }
+        .flash-up { background: rgba(38, 166, 154, 0.38); }
+        .flash-down { background: rgba(239, 83, 80, 0.38); }
+        .w-chg { font-size: 11.5px; font-weight: 600; margin-left: 3px; }
+        .up { color: var(--up); }
+        .down { color: var(--down); }
+
+        .w-badge {
+            display: inline-block;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 4px;
+            margin: 2px 0 6px 0;
+        }
+        .b-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+        .b-danger { background: rgba(239, 83, 80, 0.2); color: #fca5a5; border: 1px solid rgba(239, 83, 80, 0.4); }
+        .b-success { background: rgba(38, 166, 154, 0.22); color: #6ee7b7; border: 1px solid rgba(38, 166, 154, 0.45); }
+        .b-accent { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
+        .b-neutral { background: rgba(139, 149, 173, 0.15); color: #cbd5e1; border: 1px solid rgba(139, 149, 173, 0.3); }
+
+        .w-order-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11.5px;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+        .prob-track {
+            height: 5px;
+            background: #121620;
+            border-radius: 99px;
+            overflow: hidden;
+        }
+        .prob-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #10b981);
+            transition: width 0.3s;
+        }
+        .w-del {
+            background: transparent;
+            border: none;
+            color: #64748b;
+            font-size: 14px;
+            padding: 0 4px;
+            margin-left: 3px;
+        }
+        .w-del:hover { color: #ef5350; background: transparent; }
+
+        #main-pane {
+            display: flex;
+            flex-direction: column;
+            padding: 11px 14px;
+            gap: 10px;
+            min-height: 0;
+            overflow-y: auto;
+        }
+
+        #decision-banner {
+            border-radius: 10px;
+            padding: 11px 14px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        #decision-banner.warn { border-color: rgba(245, 158, 11, 0.55); background: linear-gradient(90deg, rgba(245, 158, 11, 0.13), var(--surface)); }
+        #decision-banner.danger { border-color: rgba(239, 83, 80, 0.65); background: linear-gradient(90deg, rgba(239, 83, 80, 0.16), var(--surface)); }
+        #decision-banner.success { border-color: rgba(16, 185, 129, 0.65); background: linear-gradient(90deg, rgba(16, 185, 129, 0.16), var(--surface)); }
+        #decision-banner.accent { border-color: rgba(59, 130, 246, 0.55); background: linear-gradient(90deg, rgba(59, 130, 246, 0.14), var(--surface)); }
+
+        .dec-title { font-size: 15px; font-weight: 800; color: #fff; margin-bottom: 4px; }
+        .dec-desc { font-size: 12.5px; color: #cbd5e1; line-height: 1.45; }
+        .dec-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
+
+        #metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+        .m-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 9px 11px;
+        }
+        .m-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 4px; }
+        .m-val { font-size: 17px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+        .m-sub { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+
+        #chart-wrapper {
+            flex: 1;
+            min-height: 310px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .chart-header {
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--muted);
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .legend-items { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .leg-dot { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+        #chart-container { flex: 1; width: 100%; min-height: 255px; }
+
+        /* Telegram Modal */
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 8, 14, 0.75);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-box {
+            width: 470px;
+            max-width: 94vw;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 18px 20px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+        }
+        .modal-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .form-row { margin-bottom: 11px; display: flex; flex-direction: column; gap: 5px; }
+        .form-row label { font-size: 12px; color: var(--muted); font-weight: 600; }
+        .form-row input { width: 100%; padding: 8px 10px; }
+        .help-box {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 12px;
+            color: #cbd5e1;
+            line-height: 1.5;
+            margin-bottom: 12px;
+        }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+        @media (max-width: 1180px) {
+            #metrics-grid { grid-template-columns: repeat(3, 1fr); }
+            #workspace { grid-template-columns: 260px 1fr; }
+        }
+
+        /* iPhone & Mobil Uygulama (PWA) Uyumlu Görünüm */
+        @media (max-width: 860px) {
+            html, body {
+                height: auto;
+                min-height: 100%;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            #toolbar {
+                padding-top: max(10px, env(safe-area-inset-top));
+                gap: 6px;
+            }
+            .toolbar-right {
+                margin-left: 0;
+                width: 100%;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                padding-top: 4px;
+                border-top: 1px solid var(--border);
+            }
+            .inp-sym { width: 72px; }
+            .inp-num { width: 72px; }
+            #workspace {
+                display: flex;
+                flex-direction: column;
+            }
+            #watchlist-pane {
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+            #watchlist-items {
+                flex-direction: row;
+                overflow-x: auto;
+                overflow-y: hidden;
+                padding: 8px;
+                gap: 8px;
+            }
+            .w-card {
+                min-width: 215px;
+                flex-shrink: 0;
+            }
+            #main-pane {
+                overflow-y: visible;
+                padding-bottom: max(18px, env(safe-area-inset-bottom));
+            }
+            #decision-banner {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            #metrics-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            #chart-wrapper {
+                min-height: 320px;
+                height: 340px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="toolbar">
+        <div class="brand">
+            <span>⚡ Canlı Radar</span>
+            <span class="port-badge" id="badge-aralik">7005 · 5sn</span>
+        </div>
+
+        <select id="inp-piyasa" title="Piyasa">
+            <option value="ABD">ABD</option>
+            <option value="BIST">BIST</option>
+            <option value="KRIPTO">KRİPTO</option>
+        </select>
+        <select id="inp-mod" onchange="modEtiketiGuncelle()" title="Takip Modu">
+            <option value="ALIM">🎯 Alım Emri</option>
+            <option value="POZISYON">💼 Elimde Var</option>
+        </select>
+        <input type="text" id="inp-hisse" class="inp-sym" placeholder="HİSSE" value="HPE" oninput="hisseYazildi()">
+        <input type="number" step="any" id="inp-emir" class="inp-num" placeholder="Emir $" title="Alım modunda Limit Emir, Elimde Var modunda Alış Maliyetiniz">
+        <input type="number" step="any" id="inp-stop" class="inp-num" placeholder="Stop $" title="Stop-Loss Seviyesi">
+        <input type="number" step="any" id="inp-tp1" class="inp-num" placeholder="TP1 $" title="1. Kâr Al Hedefi (%50 Sat + Başabaş Stop)">
+        <input type="number" step="any" id="inp-tp2" class="inp-num" placeholder="TP2 $" title="2. Ana Kâr Al Hedefi">
+        <button class="btn-primary" onclick="hisseKaydet()">+ Kaydet</button>
+
+        <div class="toolbar-right">
+            <button id="btn-tg" onclick="tgModalAc()">✈️ Telegram</button>
+            <button id="btn-sound" onclick="sesDegistir()">🔕 Ses: Kapalı</button>
+            <div style="display:flex;align-items:center;gap:4px;" title="Kaç saniyede bir yenilenecek (2–300 sn)">
+                <input type="number" id="inp-aralik" min="2" max="300" step="1" value="5" onchange="aralikDegistir()" style="width:56px;text-align:center;font-weight:700;">
+                <span style="font-size:11.5px;color:var(--muted);">sn</span>
+            </div>
+            <button id="btn-live" class="btn-live-on" onclick="canliDegistir()">🟢 Canlı</button>
+            <button onclick="simdiYenile(true)">↻ Yenile</button>
+            <div class="status-pill">
+                <span id="live-dot" class="dot"></span>
+                <span id="status-text">Yükleniyor...</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="workspace">
+        <aside id="watchlist-pane">
+            <div class="pane-header">
+                <span id="watch-header-txt">İzlenen Hisseler (5sn)</span>
+                <span id="watch-count">0 Hisse</span>
+            </div>
+            <div id="watchlist-items"></div>
+        </aside>
+
+        <main id="main-pane">
+            <div id="decision-banner" class="neutral">
+                <div>
+                    <div class="dec-title" id="dec-title">Veri bekleniyor...</div>
+                    <div class="dec-desc" id="dec-desc">Seçili hisse için canlı mikro-yapı, hacim ivmesi ve TP1/TP2 hedefleri hesaplanıyor.</div>
+                    <div id="event-history" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;font-size:11px;color:#94a3b8;"></div>
+                </div>
+                <div class="dec-actions" id="dec-actions"></div>
+            </div>
+
+            <div id="metrics-grid">
+                <div class="m-card">
+                    <div class="m-label">Canlı Fiyat &amp; VWAP</div>
+                    <div class="m-val" id="m-fiyat">—</div>
+                    <div class="m-sub" id="m-vwap">VWAP: —</div>
+                </div>
+                <div class="m-card">
+                    <div class="m-label" id="m-prob-label">Emir Eşleşme Olasılığı</div>
+                    <div class="m-val" id="m-prob">—</div>
+                    <div class="m-sub" id="m-prob-sub">30dk: — · 1sa: —</div>
+                </div>
+                <div class="m-card">
+                    <div class="m-label">TP1 / TP2 &amp; Stop Planı</div>
+                    <div class="m-val" id="m-tp">—</div>
+                    <div class="m-sub" id="m-tp-sub">Stop: —</div>
+                </div>
+                <div class="m-card">
+                    <div class="m-label">Hacim Hızı &amp; Fitil</div>
+                    <div class="m-val" id="m-vol">—</div>
+                    <div class="m-sub" id="m-vol-sub">Son 5dk: — lot/dk</div>
+                </div>
+                <div class="m-card">
+                    <div class="m-label">Çoklu RSI &amp; Gün Bandı</div>
+                    <div class="m-val" id="m-rsi">—</div>
+                    <div class="m-sub" id="m-rsi-sub">1dk / 15dk / 1g</div>
+                </div>
+            </div>
+
+            <div id="chart-wrapper">
+                <div class="chart-header">
+                    <span id="chart-title"><strong>HPE</strong> · Canlı 1 Dakikalık Mum, Hacim ve Seans VWAP Grafiği</span>
+                    <div class="legend-items">
+                        <span><i class="leg-dot" style="background:#fbbf24;"></i>VWAP</span>
+                        <span><i class="leg-dot" style="background:#10b981;"></i>Emir / Maliyet</span>
+                        <span><i class="leg-dot" style="background:#38bdf8;"></i>TP1 / TP2</span>
+                        <span><i class="leg-dot" style="background:#f97316;"></i>Stop</span>
+                        <button onclick="grafigiOrtala()" style="padding:3px 8px;font-size:11.5px;">⊡ Grafiği Ortala</button>
+                    </div>
+                </div>
+                <div id="chart-container"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Telegram Ayar Modalı -->
+    <div id="tg-modal" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-title">
+                <span>✈️ Çift Yönlü Telegram Botu &amp; Bildirim Ayarları</span>
+                <button onclick="tgModalKapat()" style="padding:2px 8px;">✕</button>
+            </div>
+            <div class="help-box">
+                <strong>30 Saniyede Kurulum:</strong><br>
+                1. Telegram'da <code>@BotFather</code>'a <code>/newbot</code> yazıp yeni bir <strong>Bot Token</strong> alın <em>(Harmonik v1 ile çakışmaması için ayrı bot önerilir)</em>.<br>
+                2. Token'ı aşağıya yapıştırıp <strong>Kaydet</strong>'e basın.<br>
+                3. Telefonunuzdan botunuza <code>/start</code> yazın — <strong>Chat ID otomatik algılanır!</strong>
+            </div>
+            <div class="form-row">
+                <label>Bot Token (@BotFather)</label>
+                <input type="password" id="tg-token" placeholder="123456789:AAH...">
+            </div>
+            <div class="form-row">
+                <label>Chat ID (Boş bırakıp bota /start yazarsanız otomatik dolar)</label>
+                <input type="text" id="tg-chat" placeholder="Örn: 987654321">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div class="form-row">
+                    <label>Otomatik Anlık Uyarı</label>
+                    <select id="tg-aktif">
+                        <option value="true">🔔 Açık (5sn Akıllı Bildirim)</option>
+                        <option value="false">🔕 Kapalı (Sadece Komutla)</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label>Aynı Uyarı Soğuma Süresi (Dk)</label>
+                    <input type="number" id="tg-soguma" value="15" min="1" max="120">
+                </div>
+            </div>
+            <div id="tg-durum-bilgi" style="font-size:12px;color:#93c5fd;margin-top:4px;"></div>
+            <div class="modal-footer">
+                <button onclick="tgTestGonder()">📨 Test Mesajı Gönder</button>
+                <button class="btn-primary" onclick="tgKaydet()">💾 Kaydet ve Bağlan</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let seciliHisse = "HPE";
+        let seciliPiyasa = "ABD";
+        let canliAcik = true;
+        let sesAcik = false;
+        let aralikSn = 5;
+        let geriSayim = 5;
+        let sonVeriler = [];
+        let oncekiFiyatlar = {};
+        let sonAlarmZamani = {};
+        let audioCtx = null;
+
+        let chart = null;
+        let candleSeries = null;
+        let volumeSeries = null;
+        let vwapSeries = null;
+        let cizgiler = [];
+        let grafiktekiSembolAnahtari = "";
+
+        function modEtiketiGuncelle() {
+            const mod = document.getElementById("inp-mod").value;
+            document.getElementById("inp-emir").placeholder = mod === "POZISYON" ? "Maliyet $" : "Emir $";
+        }
+
+        function hisseYazildi() {
+            const yazilan = document.getElementById("inp-hisse").value.trim().toUpperCase();
+            const piy = document.getElementById("inp-piyasa").value;
+            const mevcut = sonVeriler.find(x => x.hisse === yazilan && x.piyasa === piy);
+            if (mevcut) {
+                document.getElementById("inp-mod").value = mevcut.mod || "ALIM";
+                modEtiketiGuncelle();
+                document.getElementById("inp-emir").value = mevcut.emir_fiyati ?? "";
+                document.getElementById("inp-stop").value = mevcut.stop_fiyati ?? "";
+                document.getElementById("inp-tp1").value = mevcut.tp1_fiyati ?? "";
+                document.getElementById("inp-tp2").value = mevcut.tp2_fiyati ?? "";
+            } else {
+                // Yeni sembol yazılıyorsa önceki hissenin fiyat kutularını temizle
+                document.getElementById("inp-emir").value = "";
+                document.getElementById("inp-stop").value = "";
+                document.getElementById("inp-tp1").value = "";
+                document.getElementById("inp-tp2").value = "";
+            }
+        }
+
+        function grafigiOrtala() {
+            if (!chart) return;
+            chart.priceScale("right").applyOptions({
+                autoScale: true,
+                scaleMargins: { top: 0.08, bottom: 0.24 },
+            });
+            chart.timeScale().fitContent();
+        }
+
+        function grafikBaslat() {
+            const container = document.getElementById("chart-container");
+            chart = LightweightCharts.createChart(container, {
+                layout: { background: { color: "#161b26" }, textColor: "#8b95ad" },
+                grid: { vertLines: { color: "#1f2636" }, horzLines: { color: "#1f2636" } },
+                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+                rightPriceScale: {
+                    borderColor: "#2a3142",
+                    autoScale: true,
+                    scaleMargins: { top: 0.08, bottom: 0.24 },
+                },
+                timeScale: {
+                    borderColor: "#2a3142",
+                    timeVisible: true,
+                    secondsVisible: false,
+                },
+            });
+
+            candleSeries = chart.addCandlestickSeries({
+                upColor: "#26a69a",
+                downColor: "#ef5350",
+                borderVisible: false,
+                wickUpColor: "#26a69a",
+                wickDownColor: "#ef5350",
+            });
+
+            vwapSeries = chart.addLineSeries({
+                color: "#fbbf24",
+                lineWidth: 2,
+                priceLineVisible: false,
+                lastValueVisible: true,
+                title: "VWAP",
+            });
+
+            volumeSeries = chart.addHistogramSeries({
+                priceFormat: { type: "volume" },
+                priceScaleId: "",
+            });
+            volumeSeries.priceScale().applyOptions({
+                scaleMargins: { top: 0.80, bottom: 0 },
+            });
+
+            new ResizeObserver(() => {
+                chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+            }).observe(container);
+        }
+
+        function bipCal(tip) {
+            if (!sesAcik) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                if (tip === "EMIR_ESLESTI" || tip === "TP1_GUCLU_KIRILIM" || tip === "TP2_ULASILDI") {
+                    osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+                    osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.14);
+                } else {
+                    osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+                    osc.frequency.setValueAtTime(390, audioCtx.currentTime + 0.15);
+                }
+                gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.36);
+            } catch (e) {}
+        }
+
+        function sesDegistir() {
+            sesAcik = !sesAcik;
+            if (sesAcik && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const btn = document.getElementById("btn-sound");
+            btn.textContent = sesAcik ? "🔔 Ses: Açık" : "🔕 Ses: Kapalı";
+            btn.className = sesAcik ? "btn-sound-on" : "";
+        }
+
+        function canliDegistir() {
+            canliAcik = !canliAcik;
+            const btn = document.getElementById("btn-live");
+            const dot = document.getElementById("live-dot");
+            btn.textContent = canliAcik ? "🟢 Canlı" : "⏸ Durdu";
+            btn.className = canliAcik ? "btn-live-on" : "";
+            dot.className = canliAcik ? "dot" : "dot paused";
+        }
+
+        async function aralikDegistir() {
+            const raw = Number(document.getElementById("inp-aralik").value || 5);
+            const sinirli = Math.max(2, Math.min(300, Math.round(raw)));
+            document.getElementById("inp-aralik").value = sinirli;
+            const r = await fetch("/api/ayar/aralik", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ aralik_sn: sinirli }),
+            });
+            const j = await r.json();
+            if (j.durum === "basarili") {
+                aralikSn = Math.round(j.aralik_sn);
+                geriSayim = aralikSn;
+                document.getElementById("badge-aralik").textContent = `7005 · ${aralikSn}sn`;
+                document.getElementById("watch-header-txt").textContent = `İzlenen Hisseler (${aralikSn}sn)`;
+            }
+        }
+
+        function paraBirimi(piyasa) { return piyasa === "BIST" ? "₺" : "$"; }
+        function fiyatFmt(val, piyasa) {
+            if (val === null || val === undefined || isNaN(val)) return "—";
+            const sym = paraBirimi(piyasa);
+            const n = Number(val);
+            return sym + (n >= 1 ? n.toFixed(2) : n.toFixed(4));
+        }
+        function renkSinifi(kod) {
+            if (kod === "danger") return "b-danger";
+            if (kod === "warn") return "b-warn";
+            if (kod === "success") return "b-success";
+            if (kod === "accent") return "b-accent";
+            return "b-neutral";
+        }
+
+        function formuDoldur(bul) {
+            if (!bul) return;
+            document.getElementById("inp-piyasa").value = bul.piyasa || "ABD";
+            document.getElementById("inp-mod").value = bul.mod || "ALIM";
+            modEtiketiGuncelle();
+            document.getElementById("inp-hisse").value = bul.hisse;
+            document.getElementById("inp-emir").value = bul.emir_fiyati ?? "";
+            document.getElementById("inp-stop").value = bul.stop_fiyati ?? "";
+            document.getElementById("inp-tp1").value = bul.tp1_fiyati ?? "";
+            document.getElementById("inp-tp2").value = bul.tp2_fiyati ?? "";
+        }
+
+        function hisseSec(hisse, piyasa) {
+            seciliHisse = hisse;
+            seciliPiyasa = piyasa;
+            const bul = sonVeriler.find(x => x.hisse === hisse && x.piyasa === piyasa);
+            formuDoldur(bul);
+            arayuzuCiz();
+        }
+
+        async function hisseKaydet(ozelPayload = null) {
+            const payload = ozelPayload || {
+                piyasa: document.getElementById("inp-piyasa").value,
+                mod: document.getElementById("inp-mod").value,
+                hisse: document.getElementById("inp-hisse").value.trim().toUpperCase(),
+                emir_fiyati: document.getElementById("inp-emir").value,
+                stop_fiyati: document.getElementById("inp-stop").value,
+                tp1_fiyati: document.getElementById("inp-tp1").value,
+                tp2_fiyati: document.getElementById("inp-tp2").value,
+            };
+            if (!payload.hisse) return;
+            seciliHisse = payload.hisse;
+            seciliPiyasa = payload.piyasa;
+            const r = await fetch("/api/liste/ekle-guncelle", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const j = await r.json();
+            if (j.durum === "basarili") {
+                sonVeriler = j.sonuclar || [];
+                const guncel = sonVeriler.find(x => x.hisse === seciliHisse && x.piyasa === seciliPiyasa);
+                formuDoldur(guncel);
+                arayuzuCiz();
+            } else {
+                alert(j.mesaj || "Hata oluştu");
+            }
+        }
+
+        async function hisseBasaAl(ev, hisse, piyasa) {
+            ev.stopPropagation();
+            const r = await fetch("/api/liste/basa-al", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ hisse, piyasa }),
+            });
+            const j = await r.json();
+            if (j.durum === "basarili") {
+                sonVeriler = j.sonuclar || [];
+                arayuzuCiz();
+            }
+        }
+
+        async function hisseSil(ev, hisse, piyasa) {
+            ev.stopPropagation();
+            const r = await fetch("/api/liste/sil", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ hisse, piyasa }),
+            });
+            const j = await r.json();
+            if (j.durum === "basarili") {
+                sonVeriler = j.sonuclar || [];
+                if (seciliHisse === hisse && sonVeriler.length > 0) {
+                    seciliHisse = sonVeriler[0].hisse;
+                    seciliPiyasa = sonVeriler[0].piyasa;
+                    formuDoldur(sonVeriler[0]);
+                }
+                arayuzuCiz();
+            } else if (j.mesaj) {
+                alert(j.mesaj);
+            }
+        }
+
+        async function emriVwapaCek() {
+            const a = sonVeriler.find(x => x.hisse === seciliHisse && x.piyasa === seciliPiyasa);
+            if (!a || !a.vwap) return;
+            await hisseKaydet({
+                hisse: a.hisse,
+                piyasa: a.piyasa,
+                mod: "ALIM",
+                emir_fiyati: Number(a.vwap).toFixed(2),
+                stop_fiyati: a.stop_fiyati,
+                tp1_fiyati: a.tp1_fiyati,
+                tp2_fiyati: a.tp2_fiyati,
+            });
+        }
+
+        async function pozisyonaGec(yeniMod) {
+            const a = sonVeriler.find(x => x.hisse === seciliHisse && x.piyasa === seciliPiyasa);
+            if (!a) return;
+            await hisseKaydet({
+                hisse: a.hisse,
+                piyasa: a.piyasa,
+                mod: yeniMod,
+                emir_fiyati: a.emir_fiyati || Number(a.son_fiyat).toFixed(2),
+                stop_fiyati: a.stop_fiyati,
+                tp1_fiyati: a.tp1_fiyati,
+                tp2_fiyati: a.tp2_fiyati,
+            });
+        }
+
+        async function stopuMaliyeteCek() {
+            const a = sonVeriler.find(x => x.hisse === seciliHisse && x.piyasa === seciliPiyasa);
+            if (!a || !a.emir_fiyati) return;
+            await hisseKaydet({
+                hisse: a.hisse,
+                piyasa: a.piyasa,
+                mod: "POZISYON",
+                emir_fiyati: a.emir_fiyati,
+                stop_fiyati: a.emir_fiyati,
+                tp1_fiyati: a.tp1_fiyati,
+                tp2_fiyati: a.tp2_fiyati,
+            });
+        }
+
+        function tgButonGuncelle(tg) {
+            if (!tg) return;
+            const btn = document.getElementById("btn-tg");
+            if (tg.token_var && tg.bot_kullanici_adi) {
+                btn.textContent = `✈️ @${tg.bot_kullanici_adi}`;
+                btn.className = "btn-tg-on";
+            } else if (tg.token_var) {
+                btn.textContent = "✈️ Telegram (Token Var)";
+                btn.className = "btn-tg-on";
+            } else {
+                btn.textContent = "✈️ Telegram Kur";
+                btn.className = "";
+            }
+        }
+
+        async function tgModalAc() {
+            const r = await fetch("/api/telegram/durum");
+            const j = await r.json();
+            const tg = j.telegram || {};
+            document.getElementById("tg-token").value = tg.bot_token || "";
+            document.getElementById("tg-chat").value = tg.chat_id || "";
+            document.getElementById("tg-aktif").value = tg.aktif ? "true" : "false";
+            document.getElementById("tg-soguma").value = tg.soguma_dakika || 15;
+            tgDurumYaz(tg);
+            document.getElementById("tg-modal").classList.add("open");
+        }
+
+        function tgModalKapat() {
+            document.getElementById("tg-modal").classList.remove("open");
+        }
+
+        function tgDurumYaz(tg) {
+            const el = document.getElementById("tg-durum-bilgi");
+            if (tg.son_hata) {
+                el.style.color = "#fca5a5";
+                el.textContent = `⚠️ Hata: ${tg.son_hata}`;
+            } else if (tg.bot_kullanici_adi) {
+                el.style.color = "#6ee7b7";
+                el.textContent = `✅ Bağlı Bot: @${tg.bot_kullanici_adi} · Chat ID: ${tg.chat_id || "Bekleniyor (Bota /start yazın)"}`;
+            } else {
+                el.style.color = "#93c5fd";
+                el.textContent = "Henüz Bot Token girilmedi.";
+            }
+        }
+
+        async function tgKaydet() {
+            const payload = {
+                bot_token: document.getElementById("tg-token").value.trim(),
+                chat_id: document.getElementById("tg-chat").value.trim(),
+                aktif: document.getElementById("tg-aktif").value === "true",
+                soguma_dakika: Number(document.getElementById("tg-soguma").value || 15),
+            };
+            const r = await fetch("/api/telegram/kaydet", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const j = await r.json();
+            tgDurumYaz(j.telegram || {});
+            tgButonGuncelle(j.telegram);
+            if (j.durum === "basarili" && j.telegram && j.telegram.chat_id) {
+                alert(j.mesaj);
+            }
+        }
+
+        async function tgTestGonder() {
+            await tgKaydet();
+            const r = await fetch("/api/telegram/test", { method: "POST" });
+            const j = await r.json();
+            alert(j.mesaj || "İşlem tamamlandı");
+            const r2 = await fetch("/api/telegram/durum");
+            const j2 = await r2.json();
+            if (j2.telegram) {
+                document.getElementById("tg-chat").value = j2.telegram.chat_id || "";
+                tgDurumYaz(j2.telegram);
+            }
+        }
+
+        function arayuzuCiz() {
+            const listEl = document.getElementById("watchlist-items");
+            document.getElementById("watch-count").textContent = `${sonVeriler.length} Hisse`;
+            listEl.innerHTML = "";
+
+            if (!sonVeriler.some(x => x.hisse === seciliHisse && x.piyasa === seciliPiyasa) && sonVeriler.length > 0) {
+                seciliHisse = sonVeriler[0].hisse;
+                seciliPiyasa = sonVeriler[0].piyasa;
+                formuDoldur(sonVeriler[0]);
+            }
+
+            const simdiMs = Date.now();
+            sonVeriler.forEach(item => {
+                const anahtar = `${item.piyasa}:${item.hisse}`;
+                const aktifMi = item.hisse === seciliHisse && item.piyasa === seciliPiyasa;
+                const card = document.createElement("div");
+                card.className = "w-card" + (aktifMi ? " active" : "");
+                card.onclick = () => hisseSec(item.hisse, item.piyasa);
+
+                if (item.durum !== "basarili") {
+                    card.innerHTML = `
+                        <div class="w-top">
+                            <div class="w-sym">${item.hisse} <span class="w-mkt">${item.piyasa || ""}</span></div>
+                            <button class="w-del" onclick="hisseSil(event, '${item.hisse}', '${item.piyasa || ""}')">×</button>
+                        </div>
+                        <div style="color:#ef5350;font-size:11.5px;">${item.mesaj || "Veri alınamadı"}</div>
+                    `;
+                    listEl.appendChild(card);
+                    return;
+                }
+
+                let flashCls = "";
+                if (oncekiFiyatlar[anahtar] !== undefined) {
+                    if (item.son_fiyat > oncekiFiyatlar[anahtar]) flashCls = "flash-up";
+                    else if (item.son_fiyat < oncekiFiyatlar[anahtar]) flashCls = "flash-down";
+                }
+                oncekiFiyatlar[anahtar] = item.son_fiyat;
+
+                if (item.alarm_kodu && item.alarm_kodu !== "YOK") {
+                    if (!sonAlarmZamani[anahtar] || (simdiMs - sonAlarmZamani[anahtar]) > 60000) {
+                        bipCal(item.alarm_kodu);
+                        sonAlarmZamani[anahtar] = simdiMs;
+                    }
+                }
+
+                const chgSign = item.degisim_yuzde >= 0 ? "+" : "";
+                const chgCls = item.degisim_yuzde >= 0 ? "up" : "down";
+                const pozMu = item.mod === "POZISYON";
+                const modBadge = pozMu ? `<span class="w-mod-poz">ELİMDE</span>` : `<span class="w-mkt">${item.piyasa}</span>`;
+
+                let solBilgi = "";
+                let sagBilgi = "";
+                let barWidth = item.olasilik_seans ? Math.min(100, Math.max(2, item.olasilik_seans)) : 0;
+
+                if (pozMu) {
+                    const pSign = (item.pnl_yuzde || 0) >= 0 ? "+" : "";
+                    const pCls = (item.pnl_yuzde || 0) >= 0 ? "up" : "down";
+                    solBilgi = item.emir_fiyati ? `Maliyet: <strong>${fiyatFmt(item.emir_fiyati, item.piyasa)}</strong>` : "Pozisyonda";
+                    sagBilgi = item.pnl_yuzde !== null ? `<strong class="${pCls}">${pSign}${item.pnl_yuzde}%</strong>` : "";
+                } else {
+                    solBilgi = item.emir_fiyati ? `Emir: <strong>${fiyatFmt(item.emir_fiyati, item.piyasa)}</strong>` : "Emir yok";
+                    sagBilgi = item.olasilik_seans !== null ? `Olasılık: <strong>%${item.olasilik_seans}</strong>` : `VWAP: ${fiyatFmt(item.vwap, item.piyasa)}`;
+                }
+
+                card.innerHTML = `
+                    <div class="w-top">
+                        <div class="w-sym">${item.hisse} ${modBadge}</div>
+                        <div class="w-price-box">
+                            <span class="w-price ${flashCls}">${fiyatFmt(item.son_fiyat, item.piyasa)}</span>
+                            <span class="w-chg ${chgCls}">${chgSign}${item.degisim_yuzde}%</span>
+                            <button class="w-del" title="En Üste Al" onclick="hisseBasaAl(event, '${item.hisse}', '${item.piyasa}')">↑</button>
+                            <button class="w-del" title="Listeden Kaldır" onclick="hisseSil(event, '${item.hisse}', '${item.piyasa}')">×</button>
+                        </div>
+                    </div>
+                    <div class="w-badge ${renkSinifi(item.aksiyon_renk)}">${pozMu ? (item.alarm_kodu !== 'YOK' ? item.alarm_kodu.replace(/_/g, ' ') : item.kopus_tipi) : item.kopus_tipi}</div>
+                    <div class="w-order-row">
+                        <span>${solBilgi}</span>
+                        <span>${sagBilgi}</span>
+                    </div>
+                    <div class="prob-track"><div class="prob-fill" style="width:${barWidth}%"></div></div>
+                `;
+                listEl.appendChild(card);
+            });
+
+            const secili = sonVeriler.find(x => x.hisse === seciliHisse && x.piyasa === seciliPiyasa);
+            if (!secili || secili.durum !== "basarili") return;
+
+            const banner = document.getElementById("decision-banner");
+            banner.className = secili.aksiyon_renk || "neutral";
+            document.getElementById("dec-title").textContent = `${secili.hisse} — ${secili.aksiyon_baslik}`;
+            document.getElementById("dec-desc").textContent = `${secili.aksiyon_detay || secili.kopus_ozet} (${secili.seans_etiket} · ${secili.guncelleme_saati} · ${secili.gecikme_ms}ms)`;
+
+            const histEl = document.getElementById("event-history");
+            if (secili.olay_gecmisi && secili.olay_gecmisi.length > 0) {
+                histEl.innerHTML = `<span style="color:#64748b;font-weight:600;">Son Durum Geçişleri:</span>` +
+                    secili.olay_gecmisi.slice(0, 4).map(o =>
+                        `<span style="background:#1d2331;border:1px solid #2a3142;padding:1px 6px;border-radius:4px;">${o.saat} · <strong>${fiyatFmt(o.fiyat, secili.piyasa)}</strong> · ${o.durum} (${o.hacim})</span>`
+                    ).join(" ← ");
+            } else {
+                histEl.innerHTML = "";
+            }
+
+            const actEl = document.getElementById("dec-actions");
+            if (secili.mod === "POZISYON") {
+                actEl.innerHTML = `
+                    <button class="btn-poz" onclick="stopuMaliyeteCek()" title="TP1 sonrası Stop-Loss seviyesini alış maliyetinize eşitleyerek sıfır risk moduna alır">🛡 Stopu Maliyete Çek</button>
+                    <button onclick="pozisyonaGec('ALIM')">🎯 Alım Moduna Dön</button>
+                `;
+            } else {
+                actEl.innerHTML = `
+                    <button onclick="emriVwapaCek()" title="Limit emri tek tıkla güncel seans VWAP değerine revize eder">🎯 Emri VWAP'a Eşitle</button>
+                    <button class="btn-poz" onclick="pozisyonaGec('POZISYON')" title="Hisseyi aldıysanız tıklayın; TP1, TP2 kâr al ve Stop takibine geçer">💼 Aldım (TP1/TP2 Takibi)</button>
+                `;
+            }
+
+            const vSign = secili.vwap_fark_yuzde >= 0 ? "+" : "";
+            document.getElementById("m-fiyat").innerHTML = `${fiyatFmt(secili.son_fiyat, secili.piyasa)} <span style="font-size:13px;" class="${secili.degisim_yuzde >= 0 ? 'up' : 'down'}">(${secili.degisim_yuzde >= 0 ? '+' : ''}${secili.degisim_yuzde}%)</span>`;
+            document.getElementById("m-vwap").textContent = `VWAP: ${fiyatFmt(secili.vwap, secili.piyasa)} (${vSign}${secili.vwap_fark_yuzde}%)`;
+
+            if (secili.mod === "POZISYON") {
+                document.getElementById("m-prob-label").textContent = "Kâr/Zarar & Hedef İhtimali";
+                const pSign = (secili.pnl_yuzde || 0) >= 0 ? "+" : "";
+                const pCls = (secili.pnl_yuzde || 0) >= 0 ? "up" : "down";
+                document.getElementById("m-prob").innerHTML = secili.pnl_yuzde !== null ? `<span class="${pCls}">${pSign}${secili.pnl_yuzde}%</span>` : "Pozisyon";
+                document.getElementById("m-prob-sub").textContent = `Bugün TP1 İhtimali: %${secili.tp1_olasilik_seans ?? '—'} · TP2: %${secili.tp2_olasilik_seans ?? '—'}`;
+            } else {
+                document.getElementById("m-prob-label").textContent = "Emir Eşleşme Olasılığı";
+                if (secili.emir_fiyati) {
+                    document.getElementById("m-prob").textContent = `%${secili.olasilik_seans}`;
+                    document.getElementById("m-prob-sub").textContent = `30dk: %${secili.olasilik_30dk} · 1sa: %${secili.olasilik_60dk} (Fark: %${secili.emir_uzaklik_yuzde})`;
+                } else {
+                    document.getElementById("m-prob").textContent = "Emir Yok";
+                    document.getElementById("m-prob-sub").textContent = "Üst kutudan limit emir girin";
+                }
+            }
+
+            const tp1Txt = secili.tp1_fiyati ? fiyatFmt(secili.tp1_fiyati, secili.piyasa) : "—";
+            const tp2Txt = secili.tp2_fiyati ? fiyatFmt(secili.tp2_fiyati, secili.piyasa) : "—";
+            document.getElementById("m-tp").textContent = `${tp1Txt} / ${tp2Txt}`;
+            document.getElementById("m-tp-sub").textContent = `Stop: ${fiyatFmt(secili.stop_fiyati, secili.piyasa)} · Kopuş Tetik: ${fiyatFmt(secili.iptal_tetik_fiyati, secili.piyasa)}`;
+
+            document.getElementById("m-vol").textContent = `${secili.hacim_ivmesi}x`;
+            document.getElementById("m-vol-sub").textContent = `5dk: ${Number(secili.son_5dk_ort_hacim).toLocaleString()} lot/dk · Üst Fitil: %${Math.round(secili.ust_fitil_orani * 100)}`;
+
+            const r1dTxt = secili.rsi_1d !== null && secili.rsi_1d !== undefined ? secili.rsi_1d : "—";
+            document.getElementById("m-rsi").textContent = `${secili.rsi_1m} / ${secili.rsi_15m}`;
+            document.getElementById("m-rsi-sub").textContent = `1g RSI: ${r1dTxt} · Bant: ${fiyatFmt(secili.gun_dusuk, secili.piyasa)}–${fiyatFmt(secili.gun_yuksek, secili.piyasa)}`;
+
+            document.getElementById("chart-title").innerHTML = `<strong>${secili.hisse} (${secili.piyasa})</strong> · ${secili.mod === 'POZISYON' ? '💼 Pozisyon & TP1/TP2 Takibi' : '🎯 Alım Emri & Kopuş Takibi'}`;
+
+            if (chart && secili.mumlar && secili.mumlar.length > 0) {
+                const yeniSembolAnahtari = `${secili.piyasa}:${secili.hisse}`;
+                const sembolDegisti = (grafiktekiSembolAnahtari !== yeniSembolAnahtari);
+
+                cizgiler.forEach(l => candleSeries.removePriceLine(l));
+                cizgiler = [];
+
+                candleSeries.setData(secili.mumlar);
+                volumeSeries.setData(secili.hacim_barlari);
+                vwapSeries.setData(secili.vwap_cizgisi);
+
+                if (secili.emir_fiyati) {
+                    cizgiler.push(candleSeries.createPriceLine({
+                        price: secili.emir_fiyati,
+                        color: "#10b981",
+                        lineWidth: 2,
+                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                        axisLabelVisible: true,
+                        title: `${secili.mod === 'POZISYON' ? 'Maliyet' : 'Emir'} (${fiyatFmt(secili.emir_fiyati, secili.piyasa)})`,
+                    }));
+                }
+                if (secili.gun_yuksek && secili.mod === "ALIM") {
+                    cizgiler.push(candleSeries.createPriceLine({
+                        price: secili.gun_yuksek,
+                        color: "#ef5350",
+                        lineWidth: 1,
+                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                        axisLabelVisible: true,
+                        title: "Gün Zirve",
+                    }));
+                }
+                if (secili.tp1_fiyati) {
+                    cizgiler.push(candleSeries.createPriceLine({
+                        price: secili.tp1_fiyati,
+                        color: "#38bdf8",
+                        lineWidth: 1,
+                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                        axisLabelVisible: true,
+                        title: `TP1 (${fiyatFmt(secili.tp1_fiyati, secili.piyasa)})`,
+                    }));
+                }
+                if (secili.tp2_fiyati) {
+                    cizgiler.push(candleSeries.createPriceLine({
+                        price: secili.tp2_fiyati,
+                        color: "#a855f7",
+                        lineWidth: 1,
+                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                        axisLabelVisible: true,
+                        title: `TP2 (${fiyatFmt(secili.tp2_fiyati, secili.piyasa)})`,
+                    }));
+                }
+                if (secili.stop_fiyati) {
+                    cizgiler.push(candleSeries.createPriceLine({
+                        price: secili.stop_fiyati,
+                        color: "#f97316",
+                        lineWidth: 1,
+                        lineStyle: LightweightCharts.LineStyle.Dotted,
+                        axisLabelVisible: true,
+                        title: "Stop",
+                    }));
+                }
+
+                if (sembolDegisti) {
+                    grafiktekiSembolAnahtari = yeniSembolAnahtari;
+                    grafigiOrtala();
+                }
+            }
+        }
+
+        async function simdiYenile(zorla = false) {
+            try {
+                const r = await fetch(`/api/canli-durum${zorla ? '?yenile=1' : ''}`);
+                const j = await r.json();
+                if (j.durum === "basarili") {
+                    sonVeriler = j.sonuclar || [];
+                    if (j.aralik_sn && Math.round(j.aralik_sn) !== aralikSn) {
+                        aralikSn = Math.round(j.aralik_sn);
+                        document.getElementById("inp-aralik").value = aralikSn;
+                        document.getElementById("badge-aralik").textContent = `7005 · ${aralikSn}sn`;
+                        document.getElementById("watch-header-txt").textContent = `İzlenen Hisseler (${aralikSn}sn)`;
+                    }
+                    tgButonGuncelle(j.telegram);
+                    arayuzuCiz();
+                    const aktif = sonVeriler.find(x => x.hisse === seciliHisse && x.piyasa === seciliPiyasa);
+                    const saat = aktif && aktif.guncelleme_saati ? aktif.guncelleme_saati : new Date().toLocaleTimeString();
+                    document.getElementById("status-text").textContent = `Son: ${saat} (${geriSayim}sn)`;
+                }
+            } catch (e) {
+                document.getElementById("status-text").textContent = "Bağlantı bekleniyor...";
+            }
+        }
+
+        window.addEventListener("DOMContentLoaded", async () => {
+            if ("serviceWorker" in navigator) {
+                navigator.serviceWorker.register("/sw.js").catch(() => {});
+            }
+            grafikBaslat();
+            await simdiYenile(true);
+            const ilk = sonVeriler.find(x => x.hisse === seciliHisse) || sonVeriler[0];
+            formuDoldur(ilk);
+            setInterval(async () => {
+                if (!canliAcik) return;
+                geriSayim -= 1;
+                if (geriSayim <= 0) {
+                    geriSayim = aralikSn;
+                    await simdiYenile(false);
+                } else {
+                    const el = document.getElementById("status-text");
+                    el.textContent = el.textContent.replace(/\(\d+sn\)/, `(${geriSayim}sn)`);
+                }
+            }, 1000);
+        });
+    </script>
+</body>
+</html>

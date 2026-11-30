@@ -1,0 +1,38 @@
+[
+  {
+    "hisse": "HOOD",
+    "piyasa": "ABD",
+    "mod": "ALIM",
+    "emir_fiyati": 68.25,
+    "stop_fiyati": 63.5,
+    "tp1_fiyati": 86.27,
+    "tp2_fiyati": 101.73
+  },
+  {
+    "hisse": "MPC",
+    "piyasa": "ABD",
+    "mod": "ALIM",
+    "emir_fiyati": 368.36,
+    "stop_fiyati": 337.5,
+    "tp1_fiyati": 416.2,
+    "tp2_fiyati": 525.68
+  },
+  {
+    "hisse": "HPE",
+    "piyasa": "ABD",
+    "mod": "ALIM",
+    "emir_fiyati": 44.58,
+    "stop_fiyati": 41.45,
+    "tp1_fiyati": 59.06,
+    "tp2_fiyati": 73.56
+  },
+  {
+    "hisse": "PS",
+    "piyasa": "ABD",
+    "mod": "ALIM",
+    "emir_fiyati": 29.8,
+    "stop_fiyati": 28.47,
+    "tp1_fiyati": 41.54,
+    "tp2_fiyati": 48.74
+  }
+]
